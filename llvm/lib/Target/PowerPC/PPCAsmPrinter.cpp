@@ -265,6 +265,7 @@ public:
 
   bool doFinalization(Module &M) override;
   void emitStartOfAsmFile(Module &M) override;
+  void emitFunctionBodyStart() override;
 };
 
 class PPCAIXAsmPrinter : public PPCAsmPrinter {
@@ -3471,6 +3472,45 @@ void PPCDarwinAsmPrinter::emitStartOfAsmFile(Module &M) {
   TStreamer.emitMachine(MachineNames[Machine]);
 
   OutStreamer->switchSection(getObjFileLowering().getTextSection());
+}
+
+// Darwin: the kernel saves and restores only the vector registers whose bits
+// are set in VRSAVE (bit 0 = v0), so a function that writes a vector register
+// must mark it first, or the register can be lost at any context switch or
+// signal. This runs after all scheduling, so the update is the very first
+// thing in the function; the mask comes from explicit writes only (a call's
+// clobbers are the callee's business). The bits are left set: a superset
+// costs the kernel a little context-switch work but is always safe.
+void PPCDarwinAsmPrinter::emitFunctionBodyStart() {
+  if (!Subtarget->hasAltivec())
+    return;
+  const TargetRegisterInfo *TRI = Subtarget->getRegisterInfo();
+  uint32_t Mask = 0;
+  for (const MachineBasicBlock &MBB : *MF)
+    for (const MachineInstr &MI : MBB)
+      for (const MachineOperand &MO : MI.operands()) {
+        if (!MO.isReg() || !MO.isDef() || !MO.getReg().isPhysical())
+          continue;
+        for (MCRegAliasIterator AI(MO.getReg(), TRI, true); AI.isValid();
+             ++AI)
+          if (PPC::VRRCRegClass.contains(*AI))
+            Mask |= 1u << (31 - TRI->getEncodingValue(*AI));
+      }
+  if (!Mask)
+    return;
+  // r0 is volatile and never carries an argument on Darwin.
+  EmitToStreamer(*OutStreamer, MCInstBuilder(PPC::MFVRSAVE).addReg(PPC::R0));
+  if (Mask >> 16)
+    EmitToStreamer(*OutStreamer, MCInstBuilder(PPC::ORIS)
+                                     .addReg(PPC::R0)
+                                     .addReg(PPC::R0)
+                                     .addImm(Mask >> 16));
+  if (Mask & 0xFFFF)
+    EmitToStreamer(*OutStreamer, MCInstBuilder(PPC::ORI)
+                                     .addReg(PPC::R0)
+                                     .addReg(PPC::R0)
+                                     .addImm(Mask & 0xFFFF));
+  EmitToStreamer(*OutStreamer, MCInstBuilder(PPC::MTVRSAVE).addReg(PPC::R0));
 }
 
 bool PPCDarwinAsmPrinter::doFinalization(Module &M) {
