@@ -373,10 +373,15 @@ if (LLVM_COMPILER_IS_GCC_COMPATIBLE)
   endif ()
 endif ()
 
-# Determine HOST_LINK_VERSION on Darwin.
-set(HOST_LINK_VERSION)
-if (APPLE AND NOT CMAKE_LINKER MATCHES ".*lld.*")
+# Determine HOST_LINK_VERSION on Darwin. (A cache variable, as in LLVM 23, so
+# a cross-built host compiler can name the target host's linker, e.g. 97 for
+# ld64 on Mac OS X 10.5.)
+set(HOST_LINK_VERSION "" CACHE STRING "Host linker version on Darwin")
+if (APPLE AND NOT HOST_LINK_VERSION AND NOT CMAKE_LINKER MATCHES ".*lld.*")
   get_darwin_linker_version(HOST_LINK_VERSION)
+  set(HOST_LINK_VERSION "${HOST_LINK_VERSION}" CACHE STRING "Host linker version on Darwin" FORCE)
+endif()
+if (HOST_LINK_VERSION)
   message(STATUS "Host linker version: ${HOST_LINK_VERSION}")
 endif()
 
