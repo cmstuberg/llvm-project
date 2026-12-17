@@ -1274,8 +1274,11 @@ public:
   ///
   /// Note: Android API level 29 (10) introduced ELF TLS.
   bool hasDefaultEmulatedTLS() const {
+    // Mac OS X before 10.7 has no native TLV support in dyld; PowerPC Darwin
+    // uses emulated TLS (libgcc's __emutls_get_address, as GCC does there).
     return (isAndroid() && isAndroidVersionLT(29)) || isOSOpenBSD() ||
-           isWindowsCygwinEnvironment() || isOHOSFamily();
+           isWindowsCygwinEnvironment() || isOHOSFamily() ||
+           (isOSDarwin() && isPPC());
   }
 
   /// True if the target uses TLSDESC by default.

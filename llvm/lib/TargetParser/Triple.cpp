@@ -2534,12 +2534,6 @@ ExceptionHandling Triple::getDefaultExceptionHandling() const {
                                          : ExceptionHandling::DwarfCFI;
   }
 
-  // FIXME: PowerPC Darwin has DWARF EH, but the cctools assemblers it uses
-  // cannot read .cfi_* directives, and LLVM does not yet write __eh_frame as
-  // data for them. Until it does, no EH model.
-  if (isPPC() && isOSDarwin())
-    return ExceptionHandling::None;
-
   if (isAArch64() || isX86() || isPPC() || isMIPS() || isSPARC() || isBPF() ||
       isRISCV() || isLoongArch())
     return ExceptionHandling::DwarfCFI;

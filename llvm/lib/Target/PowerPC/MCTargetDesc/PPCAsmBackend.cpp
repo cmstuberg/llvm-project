@@ -21,6 +21,7 @@
 #include "llvm/MC/MCSymbolELF.h"
 #include "llvm/MC/MCSymbolXCOFF.h"
 #include "llvm/MC/MCValue.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/ErrorHandling.h"
 using namespace llvm;
@@ -263,6 +264,32 @@ public:
   std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
 };
 
+class DarwinPPCAsmBackend : public PPCAsmBackend {
+  uint32_t CPUSubtype;
+
+public:
+  DarwinPPCAsmBackend(const Target &T, const Triple &TT, StringRef CPU)
+      : PPCAsmBackend(T, TT), CPUSubtype(subtypeForCPU(CPU)) {}
+
+  // Stamp the object with the CPU it was compiled for, as Apple's assembler
+  // does for -arch ppc7400 / ppc970, so lipo can merge per-CPU slices.
+  static uint32_t subtypeForCPU(StringRef CPU) {
+    return StringSwitch<uint32_t>(CPU)
+        .Cases({"750", "g3"}, MachO::CPU_SUBTYPE_POWERPC_750)
+        .Cases({"7400", "g4"}, MachO::CPU_SUBTYPE_POWERPC_7400)
+        .Cases({"7450", "g4+"}, MachO::CPU_SUBTYPE_POWERPC_7450)
+        .Cases({"970", "g5"}, MachO::CPU_SUBTYPE_POWERPC_970)
+        .Default(MachO::CPU_SUBTYPE_POWERPC_ALL);
+  }
+
+  std::unique_ptr<MCObjectTargetWriter>
+  createObjectTargetWriter() const override {
+    return createPPCMachObjectWriter(TT.isArch64Bit(),
+                                     cantFail(MachO::getCPUType(TT)),
+                                     CPUSubtype);
+  }
+};
+
 class XCOFFPPCAsmBackend : public PPCAsmBackend {
 public:
   XCOFFPPCAsmBackend(const Target &T, const Triple &TT)
@@ -311,6 +338,8 @@ MCAsmBackend *llvm::createPPCAsmBackend(const Target &T,
                                         const MCRegisterInfo &MRI,
                                         const MCTargetOptions &Options) {
   const Triple &TT = STI.getTargetTriple();
+  if (TT.isOSDarwin())
+    return new DarwinPPCAsmBackend(T, TT, STI.getCPU());
   if (TT.isOSBinFormatXCOFF())
     return new XCOFFPPCAsmBackend(T, TT);
 
