@@ -45,12 +45,15 @@ for a in "$@"; do
   esac
   [ "$prev" = -o ] && out=$a
   case $a in
-    @*)  # ninja deletes response files after the command: keep a copy
+    @*)  # a response file (ninja deletes it after the command: keep a copy);
+         # not @rpath/@loader_path/@executable_path install names
       rsp=${a#@}; case $rsp in /*) ;; *) rsp=$PWD/$rsp ;; esac
-      mkdir -p "$B/.xcc-links/rsp"
-      keep=$B/.xcc-links/rsp/$(echo "${rsp#$B/}" | tr / _)
-      sed -e "s|$SDK_HERE|$SDK_THERE|g" -e "s|$B/||g" "$rsp" > "$keep"
-      a="@\$XCC_ROOT/${keep#$B/}" ;;
+      if [ "$prev" != -install_name ] && [ -f "$rsp" ]; then
+        mkdir -p "$B/.xcc-links/rsp"
+        keep=$B/.xcc-links/rsp/$(echo "${rsp#$B/}" | tr / _)
+        sed -e "s|$SDK_HERE|$SDK_THERE|g" -e "s|$B/||g" "$rsp" > "$keep"
+        a="@\$XCC_ROOT/${keep#$B/}"
+      fi ;;
   esac
   a=${a//$SDK_HERE/$SDK_THERE}
   a=${a//$B/\$XCC_ROOT}

@@ -8,6 +8,8 @@
 
 #include "IncrementalAction.h"
 
+#include <cerrno>
+
 #include "clang/AST/ASTConsumer.h"
 #include "clang/CodeGen/CodeGenAction.h"
 #include "clang/CodeGen/ModuleBuilder.h"
@@ -32,7 +34,11 @@ IncrementalAction::IncrementalAction(CompilerInstance &Instance,
         switch (Instance.getFrontendOpts().ProgramAction) {
         default:
           Err = llvm::createStringError(
+#ifdef ENOTRECOVERABLE
               std::errc::state_not_recoverable,
+#else // Mac OS X 10.5 and earlier have no ENOTRECOVERABLE.
+              std::errc::operation_not_supported,
+#endif
               "Driver initialization failed. "
               "Incremental mode for action %d is not supported",
               Instance.getFrontendOpts().ProgramAction);
