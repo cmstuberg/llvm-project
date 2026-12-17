@@ -630,9 +630,12 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   // Outline from linkonceodr functions by default in LTO, whenever the outliner
   // is enabled.  Note that the target may enable the machine outliner
-  // independently of -moutline.
-  CmdArgs.push_back("-mllvm");
-  CmdArgs.push_back("-enable-linkonceodr-outlining");
+  // independently of -moutline. (Not for PowerPC: its linkers, ld64-97 on
+  // Mac OS X 10.5, have no LTO plugin to hand the option to.)
+  if (!Triple.isPPC()) {
+    CmdArgs.push_back("-mllvm");
+    CmdArgs.push_back("-enable-linkonceodr-outlining");
+  }
 
   // Propagate codegen data flags to the linker for the LLVM backend.
   auto *CodeGenDataGenArg =
