@@ -21,7 +21,24 @@
 #error MSVC does not have inttypes.h prior to Visual Studio 2013
 #endif
 
+// C99 7.8.1 footnote 191: C++ implementations should define the format
+// macros only when __STDC_FORMAT_MACROS is defined before <inttypes.h> is
+// included. C++11 [cinttypes.syn] provides them unconditionally. As our
+// <stdint.h> does for the limit and constant macros, define it around the
+// system header in C++ mode, so a C99-era libc (e.g. Mac OS X 10.5's) works.
+#ifdef __cplusplus
+#if !defined(__STDC_FORMAT_MACROS)
+#define __STDC_FORMAT_MACROS
+#define __STDC_FORMAT_MACROS_DEFINED_BY_CLANG
+#endif
+#endif
+
 #include_next <inttypes.h>
+
+#ifdef __STDC_FORMAT_MACROS_DEFINED_BY_CLANG
+#undef __STDC_FORMAT_MACROS
+#undef __STDC_FORMAT_MACROS_DEFINED_BY_CLANG
+#endif
 
 #if defined(_MSC_VER) && _MSC_VER < 1900
 /* MSVC headers define int32_t as int, but PRIx32 as "lx" instead of "x".
