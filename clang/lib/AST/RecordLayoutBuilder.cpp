@@ -1850,6 +1850,64 @@ void ItaniumRecordLayoutBuilder::LayoutBitField(const FieldDecl *D) {
                   Context.toCharUnitsFromBits(UnpackedFieldAlign));
 }
 
+// GCC on Darwin PowerPC marks a type "user aligned" when an alignment
+// attribute appears on it, or on any field or base, transitively (for example
+// the alignas(T) buffer inside llvm::SmallVector). A user-aligned type keeps
+// its full alignment, including the `power` first-member upgrade: as its own
+// alignof, and when placed as a field (where other types are capped at 4).
+static bool isUserAlignedTypeForDarwinPPC(const ASTContext &Ctx, QualType T,
+                                          unsigned Depth);
+
+static bool isUserAlignedRecordForDarwinPPC(const ASTContext &Ctx,
+                                            const RecordDecl *RD,
+                                            unsigned Depth = 0) {
+  if (!RD || Depth > 64)
+    return false;
+  RD = RD->getDefinition();
+  if (!RD)
+    return false;
+  static llvm::DenseMap<std::pair<const ASTContext *, const RecordDecl *>, bool>
+      Cache;
+  auto Key = std::make_pair(&Ctx, RD);
+  auto It = Cache.find(Key);
+  if (It != Cache.end())
+    return It->second;
+  bool Result = RD->hasAttr<AlignedAttr>();
+  if (!Result)
+    if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD))
+      for (const CXXBaseSpecifier &Base : CXXRD->bases())
+        if (isUserAlignedTypeForDarwinPPC(Ctx, Base.getType(), Depth + 1)) {
+          Result = true;
+          break;
+        }
+  if (!Result)
+    for (const FieldDecl *FD : RD->fields())
+      if (FD->hasAttr<AlignedAttr>() ||
+          isUserAlignedTypeForDarwinPPC(Ctx, FD->getType(), Depth + 1)) {
+        Result = true;
+        break;
+      }
+  Cache[Key] = Result;
+  return Result;
+}
+
+static bool isUserAlignedTypeForDarwinPPC(const ASTContext &Ctx, QualType T,
+                                          unsigned Depth) {
+  T = Ctx.getBaseElementType(T);
+  if (T->isDependentType() || T->isIncompleteType())
+    return false;
+  if (Ctx.getTypeInfo(T).isAlignRequired())
+    return true;
+  if (const RecordType *RT = T->getAsCanonical<RecordType>())
+    return isUserAlignedRecordForDarwinPPC(Ctx, RT->getDecl(), Depth);
+  return false;
+}
+
+static bool isDarwinPPC(const ASTContext &Ctx) {
+  const llvm::Triple &T = Ctx.getTargetInfo().getTriple();
+  return T.isOSDarwin() && T.isPPC();
+}
+
 void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
                                              bool InsertExtraPadding) {
   auto *FieldClass = D->getType()->getAsCXXRecordDecl();
@@ -1872,14 +1930,32 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
       // We're going to handle the "first member" based on
       // `FoundFirstNonOverlappingEmptyFieldForAIX` during the current
       // invocation of this function; record it as handled for future
-      // invocations (except for unions, because the current field does not
-      // represent all "firsts").
-      HandledFirstNonOverlappingEmptyField = !IsUnion;
+      // invocations (except for unions on AIX, because the current field
+      // does not represent all "firsts"). GCC on Darwin PowerPC looks only at
+      // a union's first declared member.
+      HandledFirstNonOverlappingEmptyField =
+          !IsUnion || Context.getTargetInfo().getTriple().isOSDarwin();
     }
   }
 
   if (D->isBitField()) {
     LayoutBitField(D);
+    // Darwin PowerPC: GCC applies the `power` first-member upgrade to a
+    // leading 64-bit bitfield too, so `struct { unsigned long long a : 40; }`
+    // gets a preferred alignment of 8 like a leading long long member. In C
+    // (and in Apple's g++ 4.0) any width counts; GCC 15's C++ front end gives
+    // a bitfield of 32 bits or fewer a 32-bit mode, so there it must be wider.
+    unsigned MinWidth = Context.getLangOpts().CPlusPlus ? 33 : 1;
+    if (FoundFirstNonOverlappingEmptyFieldForAIX && !IsUnion &&
+        Context.getTargetInfo().getTriple().isOSDarwin() && !Packed &&
+        !D->hasAttr<PackedAttr>() && D->getBitWidthValue() >= MinWidth &&
+        MaxFieldAlignment.isZero()) {
+      QualType T = D->getType();
+      if (Context.getTypeSize(T) == 64 &&
+          (T->isIntegerType() || T->isEnumeralType()))
+        UpdateAlignment(Alignment, UnpackedAlignment,
+                        CharUnits::fromQuantity(8));
+    }
     return;
   }
 
@@ -2029,6 +2105,20 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
     }
   }
 
+  // Darwin PowerPC: a field whose type is user aligned keeps that type's full
+  // alignment (GCC exempts such fields from the `power` cap).
+  if (DefaultsToAIXPowerAlignment && !FieldPacked && isDarwinPPC(Context)) {
+    const Type *BaseTy = D->getType()->getBaseElementTypeUnsafe();
+    if (const RecordType *RT = BaseTy->getAsCanonical<RecordType>()) {
+      const RecordDecl *FRD = RT->getDecl()->getDefinition();
+      if (FRD && isUserAlignedRecordForDarwinPPC(Context, FRD)) {
+        CharUnits Full = Context.getASTRecordLayout(FRD).getPreferredAlignment();
+        FieldAlign = std::max(FieldAlign, Full);
+        PreferredAlign = std::max(PreferredAlign, Full);
+      }
+    }
+  }
+
   // The align if the field is not packed. This is to check if the attribute
   // was unnecessary (-Wpacked).
   CharUnits UnpackedFieldAlign = FieldAlign;
@@ -2147,6 +2237,14 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
 }
 
 void ItaniumRecordLayoutBuilder::FinishLayout(const NamedDecl *D) {
+  // Darwin PowerPC: a user-aligned record's alignof includes the `power`
+  // upgrade (see isUserAlignedRecordForDarwinPPC).
+  if (isDarwinPPC(Context) && !Packed)
+    if (const auto *RD = dyn_cast<RecordDecl>(D))
+      if (isUserAlignedRecordForDarwinPPC(Context, RD)) {
+        Alignment = std::max(Alignment, PreferredAlignment);
+        UnpackedAlignment = std::max(UnpackedAlignment, PreferredAlignment);
+      }
   // In C++, records cannot be of size 0.
   if (Context.getLangOpts().CPlusPlus && getSizeInBits() == 0) {
     if (const CXXRecordDecl *RD = dyn_cast<CXXRecordDecl>(D)) {
