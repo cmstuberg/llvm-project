@@ -13591,6 +13591,11 @@ bool ASTContext::AtomicUsesUnsupportedLibcall(const AtomicExpr *E) const {
       !(T.isMacOSX() && T.isOSVersionLT(10, 9)))
     return false;
 
+  // PowerPC Darwin (10.5 and earlier) gets the __atomic_* library calls from
+  // GCC's libatomic, as GCC-built code does (MacPorts links -latomic there).
+  if (T.isPPC())
+    return false;
+
   QualType AtomicTy = E->getPtr()->getType()->getPointeeType();
   CharUnits sizeChars = getTypeSizeInChars(AtomicTy);
   uint64_t Size = sizeChars.getQuantity();
