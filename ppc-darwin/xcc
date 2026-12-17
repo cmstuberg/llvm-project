@@ -1,0 +1,82 @@
+#!/bin/bash
+# Cross compiler driver for building PowerPC Mac OS X 10.5 programs on the mini.
+#
+# Compiles here with the revived clang (ppc-clang / ppc-clang++). Link steps are
+# not run here (there is no PowerPC Mach-O linker on the mini): each one is
+# recorded as a shell script under $XCC_BUILD/.xcc-links/ and a placeholder
+# output is written, so the build can go on. xlink-on-quad.sh then copies the
+# build tree to the quad and runs the recorded links there with GCC 15
+# (g++-mp-15) and ld64-97.
+#
+#   XCC_BUILD=/path/to/build CC=xcc CXX=xc++   (xc++ is a symlink to this script)
+set -e
+H=$HOME/llvm-ppc
+B=${XCC_BUILD:?set XCC_BUILD to the build directory}
+SDK_HERE=$H/sdk/MacOSX10.5.sdk
+SDK_THERE=/Developer/SDKs/MacOSX10.5.sdk
+
+case $(basename "$0") in
+  xc++) local_cc=$H/bin/ppc-clang++; remote_cc=/opt/local/bin/g++-mp-15 ;;
+  *)    local_cc=$H/bin/ppc-clang;   remote_cc=/opt/local/bin/gcc-mp-15 ;;
+esac
+
+# Compile, preprocess, query: all local.
+for a in "$@"; do
+  case $a in
+    -c|-S|-E|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-print-*|-###)
+      exec "$local_cc" -I"$H/legacy/LegacySupport" "$@" ;;
+  esac
+done
+
+rel=${PWD#$B}
+[ "$rel" = "$PWD" ] && { echo "xcc: links must run inside $B" >&2; exit 1; }
+
+# Rewrite the link line for the quad: drop clang-only flags, map paths. Paths
+# under $B stay relative to the build root, which the quad mirrors as $XCC_ROOT.
+args=()
+out=
+skip=
+prev=
+for a in "$@"; do
+  if [ -n "$skip" ]; then skip=; continue; fi
+  case $a in
+    -arch) skip=1; continue ;;
+    -stdlib=*|-nostdinc++) continue ;;
+  esac
+  [ "$prev" = -o ] && out=$a
+  case $a in
+    @*)  # ninja deletes response files after the command: keep a copy
+      rsp=${a#@}; case $rsp in /*) ;; *) rsp=$PWD/$rsp ;; esac
+      mkdir -p "$B/.xcc-links/rsp"
+      keep=$B/.xcc-links/rsp/$(echo "${rsp#$B/}" | tr / _)
+      sed -e "s|$SDK_HERE|$SDK_THERE|g" -e "s|$B/||g" "$rsp" > "$keep"
+      a="@\$XCC_ROOT/${keep#$B/}" ;;
+  esac
+  a=${a//$SDK_HERE/$SDK_THERE}
+  a=${a//$B/\$XCC_ROOT}
+  args+=("$a")
+  prev=$a
+done
+[ -z "$out" ] && { echo "xcc: link without -o" >&2; exit 1; }
+
+case $out in /*) o=$out ;; *) o=$PWD/$out ;; esac
+name=${o#$B/}
+mkdir -p "$B/.xcc-links"
+script=$B/.xcc-links/$(echo "$name" | tr / _).sh
+{
+  echo "# link for $name"
+  echo "cd \"\$XCC_ROOT$rel\" || exit 1"
+  printf "%s" "$remote_cc"
+  for a in "${args[@]}"; do
+    case $a in
+      *'$XCC_ROOT'*) printf ' "%s"' "$a" ;;
+      *) printf " '%s'" "${a//\'/\'\\\'\'}" ;;
+    esac
+  done
+  printf " %s\n" "/opt/local/lib/libMacportsLegacySupport.a /opt/local/lib/gcc15/libatomic.a"
+} > "$script"
+
+# Placeholder so ninja carries on; the real file comes back from the quad.
+mkdir -p "$(dirname "$o")"
+: > "$o"
+exit 0

@@ -5095,10 +5095,18 @@ SDValue PPCTargetLowering::LowerFormalArguments_Darwin(
     // We need to load the argument to a virtual register if we determined above
     // that we ran out of physical registers of the appropriate type.
     if (needsLoad) {
-      int FI = MFI.CreateFixedObject(ObjSize, CurArgOffset + (ArgSize - ObjSize),
-                                     isImmutable);
-      SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
-      ArgVal = DAG.getLoad(ObjectVT, dl, Chain, FIN, MachinePointerInfo());
+      if (ObjectVT == MVT::i1) {
+        // A bool occupies a whole word in the parameter area (zero-extended).
+        int FI = MFI.CreateFixedObject(PtrByteSize, CurArgOffset, isImmutable);
+        SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
+        ArgVal = DAG.getLoad(MVT::i32, dl, Chain, FIN, MachinePointerInfo());
+        ArgVal = DAG.getNode(ISD::TRUNCATE, dl, MVT::i1, ArgVal);
+      } else {
+        int FI = MFI.CreateFixedObject(
+            ObjSize, CurArgOffset + (ArgSize - ObjSize), isImmutable);
+        SDValue FIN = DAG.getFrameIndex(FI, PtrVT);
+        ArgVal = DAG.getLoad(ObjectVT, dl, Chain, FIN, MachinePointerInfo());
+      }
     }
 
     InVals.push_back(ArgVal);
@@ -8060,10 +8068,10 @@ SDValue PPCTargetLowering::LowerCall_Darwin(
       llvm_unreachable("Unexpected ValueType for argument!");
     case MVT::i1:
     case MVT::i32:
+      // A bool fills a whole word, in a register or in the parameter area.
+      if (Arg.getValueType() == MVT::i1)
+        Arg = DAG.getNode(ISD::ZERO_EXTEND, dl, PtrVT, Arg);
       if (GPR_idx != NumGPRs) {
-        if (Arg.getValueType() == MVT::i1)
-          Arg = DAG.getNode(ISD::ZERO_EXTEND, dl, PtrVT, Arg);
-
         RegsToPass.push_back(std::make_pair(GPR[GPR_idx++], Arg));
       } else {
         LowerMemOpCallTo(DAG, MF, Chain, Arg, PtrOff, SPDiff, ArgOffset,

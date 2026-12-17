@@ -22,7 +22,9 @@ using namespace llvm;
 
 namespace {
 struct TrieNode {
-  const bool IsSubtrie = false;
+  // uint8_t, not bool: TrieContentBaseSize assumes a one-byte flag, and bool
+  // is 4 bytes on Darwin PowerPC.
+  const uint8_t IsSubtrie = false;
 
   TrieNode(bool IsSubtrie) : IsSubtrie(IsSubtrie) {}
 

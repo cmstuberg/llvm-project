@@ -22,7 +22,10 @@
 #if defined(__APPLE__)
 #include <mach/mach_init.h>
 #include <mach/mach_port.h>
+#if __has_include(<pthread/qos.h>) // Mac OS X 10.10 and later
 #include <pthread/qos.h>
+#define LLVM_HAVE_PTHREAD_QOS 1
+#endif
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #endif
@@ -302,7 +305,7 @@ llvm::set_thread_priority(ThreadPriority Priority) {
              &priority)
              ? SetThreadPriorityResult::SUCCESS
              : SetThreadPriorityResult::FAILURE;
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) && defined(LLVM_HAVE_PTHREAD_QOS)
   // https://developer.apple.com/documentation/apple-silicon/tuning-your-code-s-performance-for-apple-silicon
   //
   // Background - Applies to work that isn’t visible to the user and may take

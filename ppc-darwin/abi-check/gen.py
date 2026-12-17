@@ -134,6 +134,11 @@ cases.append(("fpint", "int", ["double", "int", "double", "int", "double",
                                "int", "double", "int", "double", "int"], None))
 cases.append(("ldmix", "int", ["int", "long double", "int", "long double",
                                "double", "long double"], None))
+# 2b. bools that spill to the parameter area (a whole zero-extended word each)
+cases.append(("boolspill0", "int", ["int"] * 8 + ["_Bool", "int", "_Bool"], None))
+cases.append(("boolspill1", "int", ["long long"] * 4 + ["_Bool"] * 3, None))
+cases.append(("boolspill2", "int", ["double"] * 14 + ["_Bool", "double", "_Bool"], None))
+cases.append(("boolspill3", "int", ["int"] * 7 + ["long long", "_Bool", "short", "_Bool"], None))
 # 3. structs by value, alone and mixed
 for s in SPOOL:
     cases.append((f"by_{s}", "int", [f"struct {s}"], None))
