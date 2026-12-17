@@ -644,6 +644,13 @@ static const DriverSuffix *parseDriverSuffix(StringRef ProgName, size_t &Pos) {
     ProgName = ProgName.slice(0, ProgName.rfind('-'));
     DS = FindDriverSuffix(ProgName, Pos);
   }
+
+  if (!DS) {
+    // And once more, for package-manager names with a tag and a version:
+    // clang++-mp-23 (MacPorts) -> clang++-mp -> clang++
+    ProgName = ProgName.slice(0, ProgName.rfind('-'));
+    DS = FindDriverSuffix(ProgName, Pos);
+  }
   return DS;
 }
 

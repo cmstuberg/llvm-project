@@ -95,4 +95,8 @@
 /* Enable the experimental new constant interpreter by default */
 #cmakedefine01 CLANG_USE_EXPERIMENTAL_CONST_INTERP
 
+/* PowerPC Darwin: the GCC whose libstdc++ a natively running clang uses */
+#define CLANG_PPC_DARWIN_GCC_PREFIX "${CLANG_PPC_DARWIN_GCC_PREFIX}"
+#define CLANG_PPC_DARWIN_GCC_VERSION "${CLANG_PPC_DARWIN_GCC_VERSION}"
+
 #endif
