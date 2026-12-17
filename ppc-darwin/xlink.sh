@@ -10,7 +10,11 @@ set -e
 cd "${XCC_ROOT:-$HOME/xbuild/build-ppchost}"
 XCC_ROOT=$PWD; export XCC_ROOT
 EXTRA="$XCC_ROOT/os_version_check.o"
-sed -e "s/ '-W[^']*'//g" -e "s/ '-f[^']*'//g" -e "s/ '-pedantic'//g" -e "s/ '-lrt'//g" \
+# Drop -W warning flags but keep -Wl,... linker options (-all_load, -rpath),
+# except ones newer linkers accept and ld64-97 does not.
+sed -e "s/ '-W[^l'][^']*'//g" -e "s/ '-Wl[^,'][^']*'//g" -e "s/ '-f[^']*'//g" \
+    -e "s/ '-Wl,--color-diagnostics'//g" -e "s/ '-Wl,-no_warn_duplicate_libraries'//g" \
+    -e "s/ '-Wl,-Bsymbolic-functions'//g" -e "s/ '-Wl,-no_exported_symbols'//g" -e "s/ '-pedantic'//g" -e "s/ '-lrt'//g" \
     -e "s/ '-DNDEBUG'//g" -e "s|libatomic.a\$|libatomic.a $EXTRA|" \
     .xcc-links/$1.sh > .xcc-links/$1.filtered.sh
 mkdir -p bin
