@@ -1,12 +1,13 @@
 #!/bin/bash
-# Cross compiler driver for building PowerPC Mac OS X 10.5 programs on the mini.
+# Cross compiler driver for building PowerPC Mac OS X 10.5 programs on a modern
+# Mac (the build Mac).
 #
 # Compiles here with the revived clang (ppc-clang / ppc-clang++). Link steps are
-# not run here (there is no PowerPC Mach-O linker on the mini): each one is
+# not run here (the build Mac has no PowerPC Mach-O linker): each one is
 # recorded as a shell script under $XCC_BUILD/.xcc-links/ and a placeholder
-# output is written, so the build can go on. xlink-on-quad.sh then copies the
-# build tree to the quad and runs the recorded links there with GCC 15
-# (g++-mp-15) and ld64-97.
+# output is written, so the build can go on. Then copy the build tree to a
+# PowerPC Mac running 10.5 and replay the recorded links there with xlink.sh,
+# which uses GCC 15 (MacPorts g++-mp-15) and ld64-97.
 #
 #   XCC_BUILD=/path/to/build CC=xcc CXX=xc++   (xc++ is a symlink to this script)
 set -e
@@ -31,8 +32,8 @@ done
 rel=${PWD#$B}
 [ "$rel" = "$PWD" ] && { echo "xcc: links must run inside $B" >&2; exit 1; }
 
-# Rewrite the link line for the quad: drop clang-only flags, map paths. Paths
-# under $B stay relative to the build root, which the quad mirrors as $XCC_ROOT.
+# Rewrite the link line for the PowerPC Mac: drop clang-only flags, map paths.
+# Paths under $B stay relative to the build root, mirrored there as $XCC_ROOT.
 args=()
 out=
 skip=
@@ -79,7 +80,7 @@ script=$B/.xcc-links/$(echo "$name" | tr / _).sh
   printf " %s\n" "/opt/local/lib/libMacportsLegacySupport.a /opt/local/lib/gcc15/libatomic.a"
 } > "$script"
 
-# Placeholder so ninja carries on; the real file comes back from the quad.
+# Placeholder so ninja carries on; the real file is linked on the PowerPC Mac.
 mkdir -p "$(dirname "$o")"
 : > "$o"
 exit 0
