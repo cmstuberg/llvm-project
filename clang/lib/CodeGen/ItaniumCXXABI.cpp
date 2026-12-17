@@ -2959,7 +2959,10 @@ static void emitGlobalDtorWithCXAAtExit(CodeGenFunction &CGF,
   const char *Name = "__cxa_atexit";
   if (TLS) {
     const llvm::Triple &T = CGF.getTarget().getTriple();
-    Name = T.isOSDarwin() ?  "_tlv_atexit" : "__cxa_thread_atexit";
+    // Darwin PowerPC (10.5) has no native TLS and no _tlv_atexit; its
+    // emulated TLS pairs with libstdc++'s __cxa_thread_atexit, as in GCC.
+    Name = T.isOSDarwin() && !T.isPPC() ? "_tlv_atexit"
+                                         : "__cxa_thread_atexit";
   }
 
   // We're assuming that the destructor function is something we can
