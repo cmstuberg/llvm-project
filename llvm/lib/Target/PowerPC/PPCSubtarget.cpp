@@ -186,6 +186,22 @@ bool PPCSubtarget::useAA() const {
 
 bool PPCSubtarget::enableSubRegLiveness() const { return true; }
 
+/// Return true if accesses to the specified global have to go through a dyld
+/// non-lazy pointer on Darwin.  This means that an extra load is required to
+/// get the address of the global.
+bool PPCSubtarget::hasLazyResolverStub(const GlobalValue *GV) const {
+  if (!isDarwinABI())
+    return false;
+  if (!TM.shouldAssumeDSOLocal(GV))
+    return true;
+  // 32-bit Mach-O has no relocation for a-b if a is undefined, even if b is
+  // in the section being relocated, so declarations and common symbols always
+  // go through a non-lazy pointer.
+  if (GV->isDeclarationForLinker() || GV->hasCommonLinkage())
+    return true;
+  return false;
+}
+
 bool PPCSubtarget::isGVIndirectSymbol(const GlobalValue *GV) const {
   if (isAIXABI()) {
     if (const GlobalVariable *GVar = dyn_cast<GlobalVariable>(GV))

@@ -189,6 +189,10 @@ public:
       // 288 bytes = 18*8 (FPRs) + 18*8 (GPRs, GPR13 reserved)
       return 288;
 
+    // Darwin PPC32: 224 bytes (the documented Mac OS X red zone).
+    if (isDarwinABI())
+      return 224;
+
     // AIX PPC32: 220 bytes = 18*8 (FPRs) + 19*4 (GPRs);
     // PPC32 SVR4ABI has no redzone.
     return isAIXABI() ? 220 : 0;
@@ -205,7 +209,19 @@ public:
   bool isTargetLinux() const { return getTargetTriple().isOSLinux(); }
 
   bool isAIXABI() const { return getTargetTriple().isOSAIX(); }
-  bool isSVR4ABI() const { return !isAIXABI(); }
+  /// isDarwin - True if this is any Darwin platform (Mac OS X on PowerPC).
+  bool isDarwin() const { return getTargetTriple().isOSDarwin(); }
+  /// The Darwin PowerPC ABI (Mach-O, 32-bit only).
+  bool isDarwinABI() const { return isDarwin(); }
+  bool isSVR4ABI() const { return !isAIXABI() && !isDarwinABI(); }
+  /// AIX and Darwin share the PowerOpen stack frame: a 24-byte (32-bit)
+  /// linkage area with the CR save word at 4 and the LR save word at 8.
+  bool isPowerOpenFrame() const { return isAIXABI() || isDarwinABI(); }
+
+  /// hasLazyResolverStub - Return true if accesses to the specified global
+  /// have to go through a dyld non-lazy pointer.  This means that an extra
+  /// load is required to get the address of the global.
+  bool hasLazyResolverStub(const GlobalValue *GV) const;
   bool isELFv2ABI() const;
 
   bool is64BitELFABI() const { return isSVR4ABI() && isPPC64(); }
@@ -297,7 +313,8 @@ public:
   unsigned getGPRAllocationOrderIdx() const {
     if (is64BitELFABI())
       return 1;
-    if (isAIXABI())
+    // Darwin, like AIX, allocates callee-saved GPRs from r31 down.
+    if (isAIXABI() || isDarwinABI())
       return 2;
     return 0;
   }
