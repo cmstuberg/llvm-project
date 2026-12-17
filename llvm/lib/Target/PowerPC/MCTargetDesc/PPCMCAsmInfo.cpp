@@ -231,18 +231,18 @@ PPCDarwinMCAsmInfo::PPCDarwinMCAsmInfo(bool is64Bit, const Triple &T) {
   SeparatorString = "@";
   CommentString = ";";
 
-  // FIXME: Apple's assemblers for PowerPC have no .cfi_* or .loc directives;
-  // GCC 4.0 writes __eh_frame and the DWARF sections out as data instead.
-  // Until the asm streamer can do the same, emit no unwind or debug info:
-  // C works, C++ exceptions and -g do not.
-  ExceptionsType = ExceptionHandling::None;
+  // Unwind and debug info need LLVM's integrated assembler (the default):
+  // Apple's PowerPC assemblers have no .cfi_* or .loc directives. To feed
+  // them -S output, compile with -fno-asynchronous-unwind-tables
+  // -fno-exceptions and without -g.
+  ExceptionsType = ExceptionHandling::DwarfCFI;
 
   // We can't emit a 64-bit unit in PPC32 mode.
   if (!is64Bit)
     Data64bitsDirective = nullptr;
 
   AssemblerDialect = 1; // New-Style mnemonics.
-  SupportsDebugInformation = false;
+  SupportsDebugInformation = true;
   MinInstAlignment = 4;
 
   // The cctools assembler shipped with Mac OS X 10.5 and earlier lacks

@@ -517,6 +517,8 @@ public:
     PtrDiffType = SignedInt;    // for http://llvm.org/bugs/show_bug.cgi?id=15726
     LongLongAlign = 32;
     DoubleAlign = 32;
+    // thread_local / __thread via emulated TLS (no native TLV before 10.7).
+    TLSSupported = true;
     resetDataLayout();
   }
 

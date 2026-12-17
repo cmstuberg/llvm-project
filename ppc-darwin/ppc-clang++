@@ -1,0 +1,9 @@
+#!/bin/sh
+# Cross clang++ for Mac OS X 10.5 PowerPC, using GCC 15's libstdc++ headers
+# (MacPorts gcc15). Link the objects on the Mac with g++-mp-15 so the GCC 15
+# runtime (libstdc++.6, libgcc_s.1.1) comes along.
+H=$HOME/llvm-ppc
+C=$H/gcc15/c++
+case " $* " in *" -arch "*) ARCH= ;; *) ARCH="-arch ppc7400" ;; esac
+exec "$H/build/bin/clang++" $ARCH -mmacosx-version-min=10.5 -isysroot "$H/sdk/MacOSX10.5.sdk" \
+  -stdlib=libstdc++ -nostdinc++ -isystem "$C" -isystem "$C/powerpc-apple-darwin9" -isystem "$C/backward" "$@"
