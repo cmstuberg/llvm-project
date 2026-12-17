@@ -586,7 +586,8 @@ bool PPCInstPrinter::showRegistersWithPercentPrefix(const char *RegName) const {
 const char *
 PPCInstPrinter::getVerboseConditionRegName(MCRegister Reg,
                                            unsigned RegEncoding) const {
-  if (!TT.isOSDarwin() && !FullRegNames && !MAI.useFullRegisterNames())
+  // Apple's assembler cannot evaluate "4*cr2+eq"; Darwin gets bit numbers.
+  if (TT.isOSDarwin() || (!FullRegNames && !MAI.useFullRegisterNames()))
     return nullptr;
   if (Reg < PPC::CR0EQ || Reg > PPC::CR7UN)
     return nullptr;
