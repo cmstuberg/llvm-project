@@ -199,6 +199,12 @@ PPCRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
     return CSR_64_AllRegs_SaveList;
   }
 
+  // Darwin (32-bit only): r13-r31, f14-f31, cr2-cr4, and v20-v31 when AltiVec
+  // is available, whatever the calling convention.
+  if (Subtarget.isDarwinABI())
+    return Subtarget.hasAltivec() ? CSR_AIX32_Altivec_SaveList
+                                  : CSR_AIX32_SaveList;
+
   // On PPC64, we might need to save r2 (but only if it is not reserved).
   // We do not need to treat R2 as callee-saved when using PC-Relative calls
   // because any direct uses of R2 will cause it to be reserved. If the function
@@ -290,6 +296,10 @@ PPCRegisterInfo::getCallPreservedMask(const MachineFunction &MF,
     }
     return CSR_64_AllRegs_RegMask;
   }
+
+  if (Subtarget.isDarwinABI())
+    return Subtarget.hasAltivec() ? CSR_AIX32_Altivec_RegMask
+                                  : CSR_AIX32_RegMask;
 
   if (Subtarget.isAIXABI()) {
     if (Subtarget.pairedVectorMemops()) {

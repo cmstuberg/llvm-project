@@ -187,7 +187,9 @@ static MCAsmInfo *createPPCMCAsmInfo(const MCRegisterInfo &MRI,
                   TheTriple.getArch() == Triple::ppc64le);
 
   MCAsmInfo *MAI;
-  if (TheTriple.isOSBinFormatXCOFF())
+  if (TheTriple.isOSDarwin())
+    MAI = new PPCDarwinMCAsmInfo(isPPC64, TheTriple);
+  else if (TheTriple.isOSBinFormatXCOFF())
     MAI = new PPCXCOFFMCAsmInfo(isPPC64, TheTriple);
   else
     MAI = new PPCELFMCAsmInfo(isPPC64, TheTriple);

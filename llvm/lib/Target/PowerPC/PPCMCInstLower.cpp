@@ -31,8 +31,26 @@
 #include "llvm/Target/TargetLoweringObjectFile.h"
 using namespace llvm;
 
+static bool isNLPFlag(unsigned Flags) {
+  return Flags == PPCII::MO_NLP_HA_FLAG || Flags == PPCII::MO_NLP_LO_FLAG ||
+         Flags == PPCII::MO_NLP_PIC_HA_FLAG ||
+         Flags == PPCII::MO_NLP_PIC_LO_FLAG;
+}
+
 static MCSymbol *GetSymbolFromOperand(const MachineOperand &MO,
                                       AsmPrinter &AP) {
+  // Darwin: a reference to the global's non-lazy pointer, L_foo$non_lazy_ptr.
+  if (MO.isGlobal() && isNLPFlag(MO.getTargetFlags())) {
+    const GlobalValue *GV = MO.getGlobal();
+    MCSymbol *Sym = AP.getSymbolWithGlobalValueBase(GV, "$non_lazy_ptr");
+    MachineModuleInfoImpl::StubValueTy &StubSym =
+        AP.MMI->getObjFileInfo<MachineModuleInfoMachO>().getGVStubEntry(Sym);
+    if (!StubSym.getPointer())
+      StubSym = MachineModuleInfoImpl::StubValueTy(AP.getSymbol(GV),
+                                                   !GV->hasInternalLinkage());
+    return Sym;
+  }
+
   if (MO.isGlobal()) {
     // Get the symbol from the global, accounting for XCOFF-specific
     // intricacies (see TargetLoweringObjectFileXCOFF::getTargetSymbol).
@@ -152,7 +170,9 @@ static MCOperand GetSymbolRef(const MachineOperand &MO, const MCSymbol *Symbol,
   // Subtract off the PIC base if required.
   if (MO.getTargetFlags() == PPCII::MO_PIC_FLAG ||
       MO.getTargetFlags() == PPCII::MO_PIC_HA_FLAG ||
-      MO.getTargetFlags() == PPCII::MO_PIC_LO_FLAG) {
+      MO.getTargetFlags() == PPCII::MO_PIC_LO_FLAG ||
+      MO.getTargetFlags() == PPCII::MO_NLP_PIC_HA_FLAG ||
+      MO.getTargetFlags() == PPCII::MO_NLP_PIC_LO_FLAG) {
     const MachineFunction *MF = MO.getParent()->getParent()->getParent();
 
     const MCExpr *PB = MCSymbolRefExpr::create(MF->getPICBaseSymbol(), Ctx);
@@ -163,10 +183,14 @@ static MCOperand GetSymbolRef(const MachineOperand &MO, const MCSymbol *Symbol,
   switch (access) {
     case PPCII::MO_LO:
     case PPCII::MO_PIC_LO_FLAG:
+    case PPCII::MO_NLP_LO_FLAG:
+    case PPCII::MO_NLP_PIC_LO_FLAG:
       Expr = MCSpecifierExpr::create(Expr, PPC::S_LO, Ctx);
       break;
     case PPCII::MO_HA:
     case PPCII::MO_PIC_HA_FLAG:
+    case PPCII::MO_NLP_HA_FLAG:
+    case PPCII::MO_NLP_PIC_HA_FLAG:
       Expr = MCSpecifierExpr::create(Expr, PPC::S_HA, Ctx);
       break;
   }

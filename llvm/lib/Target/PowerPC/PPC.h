@@ -80,6 +80,7 @@ class ModulePass;
   void initializePPCDAGToDAGISelLegacyPass(PassRegistry &);
   void initializePPCLinuxAsmPrinterPass(PassRegistry &);
   void initializePPCAIXAsmPrinterPass(PassRegistry &);
+  void initializePPCDarwinAsmPrinterPass(PassRegistry &);
 
   extern char &PPCVSXFMAMutateID;
 
@@ -201,6 +202,14 @@ class ModulePass;
 
     /// MO_GOT_PCREL_FLAG = MO_PCREL_FLAG | MO_GOT_FLAG
     MO_GOT_PCREL_FLAG,
+
+    /// Darwin: the reference is to the symbol's non-lazy pointer, not the
+    /// symbol, e.g. ha16(L_foo$non_lazy_ptr) or, with the PIC flag,
+    /// lo16(L_foo$non_lazy_ptr-L1$pb).
+    MO_NLP_HA_FLAG,
+    MO_NLP_LO_FLAG,
+    MO_NLP_PIC_HA_FLAG,
+    MO_NLP_PIC_LO_FLAG,
   };
   } // end namespace PPCII
 

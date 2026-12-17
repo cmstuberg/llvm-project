@@ -611,8 +611,9 @@ void PPCInstPrinter::printTLSCall(const MCInst *MI, unsigned OpNo,
 /// showRegistersWithPercentPrefix - Check if this register name should be
 /// printed with a percentage symbol as prefix.
 bool PPCInstPrinter::showRegistersWithPercentPrefix(const char *RegName) const {
+  // Apple's assembler takes bare register names (r3, f1, cr0), never %r3.
   if ((!FullRegNamesWithPercent && !MAI.useFullRegisterNames()) ||
-      TT.getOS() == Triple::AIX)
+      TT.getOS() == Triple::AIX || TT.isOSDarwin())
     return false;
 
   switch (RegName[0]) {
@@ -632,7 +633,7 @@ bool PPCInstPrinter::showRegistersWithPercentPrefix(const char *RegName) const {
 const char *
 PPCInstPrinter::getVerboseConditionRegName(MCRegister Reg,
                                            unsigned RegEncoding) const {
-  if (!FullRegNames && !MAI.useFullRegisterNames())
+  if (!TT.isOSDarwin() && !FullRegNames && !MAI.useFullRegisterNames())
     return nullptr;
   if (Reg < PPC::CR0EQ || Reg > PPC::CR7UN)
     return nullptr;
@@ -652,7 +653,8 @@ PPCInstPrinter::getVerboseConditionRegName(MCRegister Reg,
 // showRegistersWithPrefix - This method determines whether registers
 // should be number-only or include the prefix.
 bool PPCInstPrinter::showRegistersWithPrefix() const {
-  return FullRegNamesWithPercent || FullRegNames || MAI.useFullRegisterNames();
+  return TT.isOSDarwin() || FullRegNamesWithPercent || FullRegNames ||
+         MAI.useFullRegisterNames();
 }
 
 void PPCInstPrinter::printOperand(const MCInst *MI, unsigned OpNo,

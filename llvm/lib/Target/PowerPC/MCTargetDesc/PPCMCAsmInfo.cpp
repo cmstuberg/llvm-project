@@ -12,6 +12,7 @@
 
 #include "MCTargetDesc/PPCMCAsmInfo.h"
 #include "llvm/MC/MCExpr.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -217,6 +218,61 @@ void PPCELFMCAsmInfo::printSpecifierExpr(raw_ostream &OS,
 bool PPCELFMCAsmInfo::evaluateAsRelocatableImpl(const MCSpecifierExpr &Expr,
                                                 MCValue &Res,
                                                 const MCAssembler *Asm) const {
+  return evaluateAsRelocatable(Expr, Res, Asm);
+}
+
+void PPCDarwinMCAsmInfo::anchor() {}
+
+PPCDarwinMCAsmInfo::PPCDarwinMCAsmInfo(bool is64Bit, const Triple &T) {
+  if (is64Bit)
+    CodePointerSize = CalleeSaveStackSlotSize = 8;
+  IsLittleEndian = false;
+
+  SeparatorString = "@";
+  CommentString = ";";
+
+  // FIXME: Apple's assemblers for PowerPC have no .cfi_* or .loc directives;
+  // GCC 4.0 writes __eh_frame and the DWARF sections out as data instead.
+  // Until the asm streamer can do the same, emit no unwind or debug info:
+  // C works, C++ exceptions and -g do not.
+  ExceptionsType = ExceptionHandling::None;
+
+  // We can't emit a 64-bit unit in PPC32 mode.
+  if (!is64Bit)
+    Data64bitsDirective = nullptr;
+
+  AssemblerDialect = 1; // New-Style mnemonics.
+  SupportsDebugInformation = false;
+  MinInstAlignment = 4;
+
+  // The cctools assembler shipped with Mac OS X 10.5 and earlier lacks
+  // .weak_def_can_be_hidden.
+  if (T.isMacOSX() && T.isMacOSXVersionLT(10, 6))
+    HasWeakDefCanBeHiddenDirective = false;
+}
+
+void PPCDarwinMCAsmInfo::printSpecifierExpr(raw_ostream &OS,
+                                            const MCSpecifierExpr &Expr) const {
+  switch (Expr.getSpecifier()) {
+  case PPC::S_LO:
+    OS << "lo16";
+    break;
+  case PPC::S_HI:
+    OS << "hi16";
+    break;
+  case PPC::S_HA:
+    OS << "ha16";
+    break;
+  default:
+    report_fatal_error("relocation specifier not supported on Darwin");
+  }
+  OS << '(';
+  printExpr(OS, *Expr.getSubExpr());
+  OS << ')';
+}
+
+bool PPCDarwinMCAsmInfo::evaluateAsRelocatableImpl(
+    const MCSpecifierExpr &Expr, MCValue &Res, const MCAssembler *Asm) const {
   return evaluateAsRelocatable(Expr, Res, Asm);
 }
 
