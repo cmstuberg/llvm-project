@@ -299,11 +299,44 @@ namespace {
 /// 32-bit Darwin (Mac OS X on PowerPC).  Argument passing follows the same
 /// PowerOpen rules as 32-bit AIX: aggregates are returned through a hidden
 /// pointer and passed by value in 4-byte slots, and va_list is a char*.
+/// One difference, from GCC: a record whose only element is a float or a
+/// double has that scalar's machine mode, so it is passed exactly like the
+/// scalar (in FPRs, with GPR shadows).  A record holding only a long double
+/// is still passed in GPRs, like any other aggregate.
+class DarwinPPC32ABIInfo : public AIXABIInfo {
+public:
+  DarwinPPC32ABIInfo(CodeGen::CodeGenTypes &CGT)
+      : AIXABIInfo(CGT, /*Is64Bit=*/false) {}
+
+  ABIArgInfo classifyDarwinArgumentType(QualType Ty) const {
+    Ty = useFirstFieldIfTransparentUnion(Ty);
+    if (isAggregateTypeForABI(Ty) &&
+        !getRecordArgABI(Ty, getCXXABI())) {
+      if (const Type *Elt = isSingleElementStruct(Ty, getContext())) {
+        if (const BuiltinType *BT = Elt->getAs<BuiltinType>()) {
+          if ((BT->getKind() == BuiltinType::Float ||
+               BT->getKind() == BuiltinType::Double) &&
+              getContext().getTypeSize(Ty) == getContext().getTypeSize(BT))
+            return ABIArgInfo::getDirect(CGT.ConvertType(QualType(BT, 0)));
+        }
+      }
+    }
+    return classifyArgumentType(Ty);
+  }
+
+  void computeInfo(CGFunctionInfo &FI) const override {
+    if (!getCXXABI().classifyReturnType(FI))
+      FI.getReturnInfo() = classifyReturnType(FI.getReturnType());
+
+    for (auto &I : FI.arguments())
+      I.info = classifyDarwinArgumentType(I.type);
+  }
+};
+
 class DarwinPPC32TargetCodeGenInfo : public TargetCodeGenInfo {
 public:
   DarwinPPC32TargetCodeGenInfo(CodeGen::CodeGenTypes &CGT)
-      : TargetCodeGenInfo(std::make_unique<AIXABIInfo>(CGT, /*Is64Bit=*/false)) {
-  }
+      : TargetCodeGenInfo(std::make_unique<DarwinPPC32ABIInfo>(CGT)) {}
   int getDwarfEHStackPointer(CodeGen::CodeGenModule &M) const override {
     return 1; // r1 is the dedicated stack pointer
   }

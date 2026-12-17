@@ -688,7 +688,10 @@ protected:
         UnadjustedAlignment(CharUnits::One()), UseExternalLayout(false),
         InferAlignment(false), Packed(false), IsUnion(false),
         IsMac68kAlign(false),
-        IsNaturalAlign(!Context.getTargetInfo().getTriple().isOSAIX()),
+        // AIX and Darwin PowerPC default to `power` alignment; `natural`
+        // only applies when asked for (#pragma align / options align).
+        IsNaturalAlign(!Context.getTargetInfo().getTriple().isOSAIX() &&
+                       !Context.getTargetInfo().defaultsToAIXPowerAlignment()),
         IsMsStruct(false), UnfilledBitsInLastUnit(0),
         LastBitfieldStorageUnitSize(0), MaxFieldAlignment(CharUnits::Zero()),
         DataSize(0), NonVirtualSize(CharUnits::Zero()),
@@ -1994,11 +1997,22 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
   if (DefaultsToAIXPowerAlignment && !alignedAttrCanDecreaseAIXAlignment() &&
       (FoundFirstNonOverlappingEmptyFieldForAIX || IsNaturalAlign)) {
     auto performBuiltinTypeAlignmentUpgrade = [&](const BuiltinType *BTy) {
+      // Darwin PowerPC (GCC's -malign-power) also raises a record whose
+      // first member is a long long.
+      bool IsDarwinLongLong =
+          Context.getTargetInfo().getTriple().isOSDarwin() &&
+          (BTy->getKind() == BuiltinType::LongLong ||
+           BTy->getKind() == BuiltinType::ULongLong);
       if (BTy->getKind() == BuiltinType::Double ||
-          BTy->getKind() == BuiltinType::LongDouble) {
-        assert(PreferredAlign == CharUnits::fromQuantity(4) &&
+          BTy->getKind() == BuiltinType::LongDouble || IsDarwinLongLong) {
+        // On AIX long double is a double, always word aligned here. On
+        // Darwin PowerPC it is the 16-byte IBM double-double and already
+        // carries more than word alignment, so there is nothing to upgrade.
+        assert((PreferredAlign == CharUnits::fromQuantity(4) ||
+                Context.getTargetInfo().getTriple().isOSDarwin()) &&
                "No need to upgrade the alignment value.");
-        PreferredAlign = CharUnits::fromQuantity(8);
+        if (PreferredAlign == CharUnits::fromQuantity(4))
+          PreferredAlign = CharUnits::fromQuantity(8);
       }
     };
 
