@@ -1683,8 +1683,22 @@ void DarwinClang::AddLinkRuntimeLibArgs(const ArgList &Args,
   if (getTriple().getArch() != llvm::Triple::aarch64 &&
       ((isTargetIOSBased() && isIPhoneOSVersionLT(5, 0) &&
         !isTargetIOSSimulator()) ||
-       (isTargetMacOSBased() && isMacosxVersionLT(10, 6))))
-    CmdArgs.push_back("-lgcc_s.1");
+       (isTargetMacOSBased() && isMacosxVersionLT(10, 6)))) {
+    // PowerPC, run natively with MacPorts' GCC runtime: name the same pair
+    // GCC links, by path. Because MacPorts' libgcc folder is also searched
+    // (for -latomic), -lgcc_s.1 would otherwise resolve to its shim there,
+    // and C++ exceptions then abort in the unwinder.
+    std::string GccS = std::string(CLANG_PPC_DARWIN_GCC_PREFIX) +
+                       "/lib/libgcc/libgcc_s.1.1.dylib";
+    if (getTriple().isPPC() &&
+        llvm::Triple(llvm::sys::getProcessTriple()).isPPC() &&
+        getVFS().exists(GccS) && getVFS().exists("/usr/lib/libgcc_s.1.dylib")) {
+      CmdArgs.push_back(Args.MakeArgString(GccS));
+      CmdArgs.push_back("/usr/lib/libgcc_s.1.dylib");
+    } else {
+      CmdArgs.push_back("-lgcc_s.1");
+    }
+  }
   AddLinkRuntimeLib(Args, CmdArgs, "builtins");
 }
 
