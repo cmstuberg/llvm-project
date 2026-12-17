@@ -2093,6 +2093,10 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
     };
 
     const Type *BaseTy = D->getType()->getBaseElementTypeUnsafe();
+    // Darwin PowerPC: GCC applies the rule to _Atomic T as to T.
+    if (Context.getTargetInfo().getTriple().isOSDarwin())
+      if (const AtomicType *ATy = BaseTy->getAs<AtomicType>())
+        BaseTy = ATy->getValueType()->getBaseElementTypeUnsafe();
     if (const ComplexType *CTy = BaseTy->getAs<ComplexType>()) {
       performBuiltinTypeAlignmentUpgrade(
           CTy->getElementType()->castAs<BuiltinType>());
