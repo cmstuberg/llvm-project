@@ -124,8 +124,9 @@ private:
       Align Alignment;
       // The size of the integer (in bytes) of \p Value.
       uint8_t FillLen;
-      // If true, fill with target-specific nop instructions.
-      bool EmitNops;
+      // If true, fill with target-specific nop instructions. (uint8_t, not
+      // bool: bool is 4 bytes on Darwin PowerPC and would grow the tail.)
+      uint8_t EmitNops;
       // The maximum number of bytes to emit; if the alignment
       // cannot be satisfied in this width then this fragment is ignored.
       unsigned MaxBytesToEmit;
