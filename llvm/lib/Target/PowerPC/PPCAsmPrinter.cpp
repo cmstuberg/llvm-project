@@ -249,6 +249,24 @@ public:
   void emitInstruction(const MachineInstr *MI) override;
 };
 
+/// PPCDarwinAsmPrinter - PowerPC assembly printer, customized for Darwin (Mac
+/// OS X on PowerPC, Mach-O, Apple's cctools assembler).
+class PPCDarwinAsmPrinter : public PPCAsmPrinter {
+public:
+  static char ID;
+
+  explicit PPCDarwinAsmPrinter(TargetMachine &TM,
+                               std::unique_ptr<MCStreamer> Streamer)
+      : PPCAsmPrinter(TM, std::move(Streamer), ID) {}
+
+  StringRef getPassName() const override {
+    return "Darwin PPC Assembly Printer";
+  }
+
+  bool doFinalization(Module &M) override;
+  void emitStartOfAsmFile(Module &M) override;
+};
+
 class PPCAIXAsmPrinter : public PPCAsmPrinter {
 private:
   /// Symbols lowered from ExternalSymbolSDNodes, we will need to emit extern
@@ -328,7 +346,23 @@ void PPCAsmPrinter::PrintSymbolOperand(const MachineOperand &MO,
                                        raw_ostream &O) {
   // Computing the address of a global symbol, not calling it.
   const GlobalValue *GV = MO.getGlobal();
-  getSymbol(GV)->print(O, MAI);
+  MCSymbol *SymToPrint;
+
+  // External or weakly linked global variables need non-lazily-resolved
+  // stubs on Darwin.
+  if (Subtarget->hasLazyResolverStub(GV)) {
+    SymToPrint = getSymbolWithGlobalValueBase(GV, "$non_lazy_ptr");
+    MachineModuleInfoImpl::StubValueTy &StubSym =
+        MMI->getObjFileInfo<MachineModuleInfoMachO>().getGVStubEntry(
+            SymToPrint);
+    if (!StubSym.getPointer())
+      StubSym = MachineModuleInfoImpl::StubValueTy(getSymbol(GV),
+                                                   !GV->hasInternalLinkage());
+  } else {
+    SymToPrint = getSymbol(GV);
+  }
+
+  SymToPrint->print(O, MAI);
   printOffset(MO.getOffset(), O);
 }
 
@@ -342,9 +376,13 @@ void PPCAsmPrinter::printOperand(const MachineInstr *MI, unsigned OpNo,
     // The MI is INLINEASM ONLY and UseVSXReg is always false.
     const char *RegName = PPCInstPrinter::getRegisterName(MO.getReg());
 
-    // Linux assembler (Others?) does not take register mnemonics.
+    // Linux assembler (Others?) does not take register mnemonics; Darwin's
+    // does, and traditionally gets them.
     // FIXME - What about special registers used in mfspr/mtspr?
-    O << PPC::stripRegisterPrefix(RegName);
+    if (Subtarget->isDarwin())
+      O << RegName;
+    else
+      O << PPC::stripRegisterPrefix(RegName);
     return;
   }
   case MachineOperand::MO_Immediate:
@@ -3388,9 +3426,100 @@ createPPCAsmPrinterPass(TargetMachine &tm,
                         std::unique_ptr<MCStreamer> &&Streamer) {
   if (tm.getTargetTriple().isOSAIX())
     return new PPCAIXAsmPrinter(tm, std::move(Streamer));
+  if (tm.getTargetTriple().isOSDarwin())
+    return new PPCDarwinAsmPrinter(tm, std::move(Streamer));
 
   return new PPCLinuxAsmPrinter(tm, std::move(Streamer));
 }
+
+void PPCDarwinAsmPrinter::emitStartOfAsmFile(Module &M) {
+  // Apple's assembler only knows these .machine names.  Pick the most capable
+  // one any function in the module needs: AltiVec needs ppc7400, and the
+  // 970-only instructions (mfocrf, fsqrt, 64-bit ops) need ppc970.
+  enum { M_PPC, M_750, M_7400, M_970 };
+  static const char *const MachineNames[] = {"ppc", "ppc750", "ppc7400",
+                                             "ppc970"};
+  unsigned Machine = M_PPC;
+  for (const Function &F : M) {
+    if (F.isDeclaration())
+      continue;
+    const PPCSubtarget &STI = TM.getSubtarget<PPCSubtarget>(F);
+    unsigned FM = M_PPC;
+    switch (STI.getCPUDirective()) {
+    case PPC::DIR_750:
+      FM = M_750;
+      break;
+    case PPC::DIR_7400:
+      FM = M_7400;
+      break;
+    case PPC::DIR_970:
+    case PPC::DIR_64:
+      FM = M_970;
+      break;
+    default:
+      break;
+    }
+    if (STI.hasAltivec() && FM < M_7400)
+      FM = M_7400;
+    if ((STI.hasMFOCRF() || STI.has64BitSupport()) && FM < M_970)
+      FM = M_970;
+    Machine = std::max(Machine, FM);
+  }
+
+  PPCTargetStreamer &TStreamer =
+      *static_cast<PPCTargetStreamer *>(OutStreamer->getTargetStreamer());
+  TStreamer.emitMachine(MachineNames[Machine]);
+
+  OutStreamer->switchSection(getObjFileLowering().getTextSection());
+}
+
+bool PPCDarwinAsmPrinter::doFinalization(Module &M) {
+  MachineModuleInfoMachO &MMIMacho =
+      MMI->getObjFileInfo<MachineModuleInfoMachO>();
+
+  // Output non-lazy pointers for external and common global variables.
+  MachineModuleInfoMachO::SymbolListTy Stubs = MMIMacho.GetGVStubList();
+  if (!Stubs.empty()) {
+    OutStreamer->switchSection(
+        OutContext.getObjectFileInfo()->getNonLazySymbolPointerSection());
+    emitAlignment(Align(4));
+
+    for (auto &Stub : Stubs) {
+      // L_foo$non_lazy_ptr:
+      OutStreamer->emitLabel(Stub.first);
+      //   .indirect_symbol _foo
+      MachineModuleInfoImpl::StubValueTy &MCSym = Stub.second;
+      OutStreamer->emitSymbolAttribute(MCSym.getPointer(), MCSA_IndirectSymbol);
+
+      if (MCSym.getInt())
+        // External to current translation unit.
+        OutStreamer->emitIntValue(0, 4 /*size*/);
+      else
+        // Internal to current translation unit: fill in the value, as the
+        // LSDA's type info pointers need.
+        OutStreamer->emitValue(
+            MCSymbolRefExpr::create(MCSym.getPointer(), OutContext),
+            4 /*size*/);
+    }
+
+    Stubs.clear();
+    OutStreamer->addBlankLine();
+  }
+
+  // This flag tells the linker that no global symbols contain code that falls
+  // through to other global symbols (e.g. the obvious implementation of
+  // multiple entry points).  If this doesn't occur, the linker can safely
+  // perform dead code stripping.  Since LLVM never generates code that does
+  // this, it is always safe to set.
+  OutStreamer->emitSubsectionsViaSymbols();
+
+  return AsmPrinter::doFinalization(M);
+}
+
+char PPCDarwinAsmPrinter::ID = 0;
+
+INITIALIZE_PASS(PPCDarwinAsmPrinter, "ppc-darwin-asm-printer",
+                "Darwin PPC Assembly Printer", false, false)
 
 void PPCAIXAsmPrinter::emitModuleCommandLines(Module &M) {
   const NamedMDNode *NMD = M.getNamedMetadata("llvm.commandline");

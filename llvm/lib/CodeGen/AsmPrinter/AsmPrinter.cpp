@@ -555,7 +555,10 @@ bool AsmPrinter::doInitialization(Module &M) {
   // alternative is duplicated code in each of the target asm printers that
   // use the directive, where it would need the same conditionalization
   // anyway.
-  if (Target.isOSBinFormatMachO() && Target.isOSDarwin()) {
+  // The cctools assemblers for PowerPC (Mac OS X 10.5 and earlier) predate
+  // the version directives, and their linker reads LC_VERSION_MIN from
+  // nowhere else, so PowerPC gets none.
+  if (Target.isOSBinFormatMachO() && Target.isOSDarwin() && !Target.isPPC()) {
     Triple TVT(M.getDarwinTargetVariantTriple());
     OutStreamer->emitVersionForTarget(
         Target, M.getSDKVersion(),

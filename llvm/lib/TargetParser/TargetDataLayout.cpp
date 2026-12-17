@@ -237,9 +237,12 @@ static std::string computePowerDataLayout(const Triple &T, StringRef ABIName) {
     Ret += "-Fn32";
   }
 
-  // Note, the alignment values for f64 and i64 on ppc64 in Darwin
-  // documentation are wrong; these are correct (i.e. "what gcc does").
-  Ret += "-i64:64";
+  // 32-bit Darwin uses the "power" alignment rules: long long and double
+  // members are 4-byte aligned (GCC's -malign-power, the Darwin default).
+  if (!is64Bit && T.isOSDarwin())
+    Ret += "-i64:32:64";
+  else
+    Ret += "-i64:64";
 
   // PPC64 has 32 and 64 bit registers, PPC32 has only 32 bit ones.
   if (is64Bit)
@@ -248,7 +251,7 @@ static std::string computePowerDataLayout(const Triple &T, StringRef ABIName) {
     Ret += "-n32";
 
   // The ABI alignment for doubles on AIX is 4 bytes.
-  if (T.isOSAIX())
+  if (T.isOSAIX() || (!is64Bit && T.isOSDarwin()))
     Ret += "-f64:32:64";
 
   // Specify the vector alignment explicitly. For v256i1 and v512i1, the
