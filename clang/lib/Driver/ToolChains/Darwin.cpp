@@ -740,6 +740,19 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   Args.AddAllArgs(CmdArgs, options::OPT_L);
 
+  // PowerPC Darwin, run natively: also search MacPorts' GCC runtime folder
+  // (libstdc++, libgcc_s, libatomic, libgomp), as GCC finds them, after any -L
+  // given on the command line. MacPorts adds -latomic for PowerPC builds.
+  {
+    const llvm::Triple &T = getToolChain().getTriple();
+    if (T.isPPC() && T.isOSDarwin() &&
+        llvm::Triple(llvm::sys::getProcessTriple()).isPPC()) {
+      std::string Dir = std::string(CLANG_PPC_DARWIN_GCC_PREFIX) + "/lib/libgcc";
+      if (getToolChain().getVFS().exists(Dir))
+        CmdArgs.push_back(Args.MakeArgString("-L" + Dir));
+    }
+  }
+
   AddLinkerInputs(getToolChain(), Inputs, Args, CmdArgs, JA);
   // Build the input file for -filelist (list of linker input files) in case we
   // need it later
