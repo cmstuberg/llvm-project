@@ -3308,6 +3308,11 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
   KnownBits Known(BitWidth);   // Don't know anything.
 
   if (auto OptAPInt = Op->bitcastToAPInt()) {
+    // APFloat keeps a ppc_fp128's leading (high) double in the low 64 bits,
+    // but a big-endian bitcast to i128 puts it in the high 64 bits, which is
+    // what BITCAST and EXTRACT_ELEMENT users of these known bits expect.
+    if (Op.getValueType() == MVT::ppcf128 && getDataLayout().isBigEndian())
+      OptAPInt = OptAPInt->rotl(64);
     // We know all of the bits for a constant!
     return KnownBits::makeConstant(*std::move(OptAPInt));
   }
