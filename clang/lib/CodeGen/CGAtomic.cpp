@@ -1157,7 +1157,12 @@ RValue CodeGenFunction::EmitAtomicExpr(AtomicExpr *E) {
       Dest = Atomics.castToAtomicIntPointer(Dest);
   } else if (E->isCmpXChg())
     Dest = CreateMemTempWithoutCast(RValTy, "cmpxchg.bool");
-  else if (!RValTy->isVoidType()) {
+  else if (E->getOp() == AtomicExpr::AO__atomic_test_and_set) {
+    // test_and_set operates on a byte (its pointer is void *), but its result
+    // is a bool, which can be wider than a byte (4 bytes on Darwin PowerPC):
+    // a temporary sized for the byte would be overrun by the bool's store.
+    Dest = CreateMemTempWithoutCast(RValTy, "tas.bool");
+  } else if (!RValTy->isVoidType()) {
     Dest = Atomics.CreateTempAlloca();
     if (ShouldCastToIntPtrTy)
       Dest = Atomics.castToAtomicIntPointer(Dest);
