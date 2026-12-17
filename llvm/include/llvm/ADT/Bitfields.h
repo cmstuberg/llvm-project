@@ -154,9 +154,12 @@ struct ResolveUnderlyingType {
   using type = std::underlying_type_t<T>;
 };
 template <typename T> struct ResolveUnderlyingType<T, false> {
-  static_assert(!std::is_same_v<T, bool> || sizeof(bool) == 1,
-                "T being bool requires sizeof(bool) == 1.");
-  using type = std::conditional_t<std::is_same_v<T, bool>, uint8_t, T>;
+  // bool is 1 byte on most hosts but 4 on Darwin PowerPC.
+  using BoolType = std::conditional_t<sizeof(bool) == 1, uint8_t,
+                   std::conditional_t<sizeof(bool) == 2, uint16_t,
+                   std::conditional_t<sizeof(bool) == 4, uint32_t, uint64_t>>>;
+  static_assert(sizeof(BoolType) == sizeof(bool), "unexpected sizeof(bool)");
+  using type = std::conditional_t<std::is_same_v<T, bool>, BoolType, T>;
 };
 
 } // namespace bitfields_details

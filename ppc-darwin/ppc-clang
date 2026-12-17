@@ -1,6 +1,8 @@
 #!/bin/sh
 # Cross clang for Mac OS X 10.5 PowerPC (revived Darwin PPC backend).
 # Default slice is G4; pass -arch ppc970 (or ppc750) to override.
+# $H/fixed holds SDK headers corrected the way GCC fixincludes corrects them
+# (architecture/ppc/math.h hides llrint/llround under __STRICT_ANSI__).
 H=$HOME/llvm-ppc
 case " $* " in *" -arch "*) ARCH= ;; *) ARCH="-arch ppc7400" ;; esac
-exec "$H/build/bin/clang" $ARCH -mmacosx-version-min=10.5 -isysroot "$H/sdk/MacOSX10.5.sdk" "$@"
+exec "$H/build/bin/clang" $ARCH -mmacosx-version-min=10.5 -isysroot "$H/sdk/MacOSX10.5.sdk" -isystem "$H/fixed" "$@"

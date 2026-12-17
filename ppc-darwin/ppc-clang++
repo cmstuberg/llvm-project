@@ -6,4 +6,5 @@ H=$HOME/llvm-ppc
 C=$H/gcc15/c++
 case " $* " in *" -arch "*) ARCH= ;; *) ARCH="-arch ppc7400" ;; esac
 exec "$H/build/bin/clang++" $ARCH -mmacosx-version-min=10.5 -isysroot "$H/sdk/MacOSX10.5.sdk" \
-  -stdlib=libstdc++ -nostdinc++ -isystem "$C" -isystem "$C/powerpc-apple-darwin9" -isystem "$C/backward" "$@"
+  -stdlib=libstdc++ -nostdinc++ -isystem "$C" -isystem "$C/powerpc-apple-darwin9" -isystem "$C/backward" \
+  -isystem "$H/fixed" "$@"   # after libstdc++: its <cmath> uses #include_next <math.h>
