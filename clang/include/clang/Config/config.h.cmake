@@ -85,4 +85,8 @@
 /* Whether CIR is built into Clang */
 #cmakedefine01 CLANG_ENABLE_CIR
 
+/* PowerPC Darwin: the GCC whose libstdc++ a natively running clang uses */
+#define CLANG_PPC_DARWIN_GCC_PREFIX "${CLANG_PPC_DARWIN_GCC_PREFIX}"
+#define CLANG_PPC_DARWIN_GCC_VERSION "${CLANG_PPC_DARWIN_GCC_VERSION}"
+
 #endif

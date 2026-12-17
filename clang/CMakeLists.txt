@@ -212,6 +212,11 @@ if( CLANG_HAVE_DLFCN_H )
   cmake_pop_check_state()
 endif()
 
+set(CLANG_PPC_DARWIN_GCC_PREFIX "/opt/local" CACHE STRING
+  "PowerPC Darwin: prefix of the GCC whose libstdc++ a native clang uses")
+set(CLANG_PPC_DARWIN_GCC_VERSION "15" CACHE STRING
+  "PowerPC Darwin: major version of that GCC (include/gcc<N>/c++)")
+
 set(CLANG_RESOURCE_DIR "" CACHE STRING
   "Relative directory from the Clang binary to its resource files.")
 
