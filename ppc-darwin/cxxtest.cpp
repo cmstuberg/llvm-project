@@ -1,6 +1,7 @@
 // C++ smoke test for clang on Mac OS X 10.5 PowerPC with GCC 15's libstdc++.
 #include <algorithm>
 #include <atomic>
+#include <future>
 #include <cstdio>
 #include <format>
 #include <functional>
@@ -158,6 +159,16 @@ int main() {
   } catch (const MyError &e) {
     CHECK(e.code == 9);
   }
+
+  // atomic_flag on a 4-byte bool (clang once overran its result temporary,
+  // and the optimizer then deleted everything after test_and_set).
+  std::atomic_flag flag;
+  flag.clear();
+  CHECK(!flag.test_and_set());
+  CHECK(flag.test_and_set());
+  // std::async / futures set a retrieved flag with test_and_set.
+  auto fut = std::async(std::launch::deferred, [] { return 41 + 1; });
+  CHECK(fut.get() == 42);
 
   std::cout << (failures ? "FAILED " : "all passed ") << failures << std::endl;
   return failures != 0;

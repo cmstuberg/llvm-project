@@ -4088,6 +4088,12 @@ void CodeGenModule::emitAtAvailableLinkGuard() {
   // @available requires CoreFoundation only on Darwin.
   if (!Target.getTriple().isOSDarwin())
     return;
+  // PowerPC Darwin's runtime check (ppc-darwin/rt/os_version_check.c) reads
+  // kern.osrelease and needs no CoreFoundation. Linking CoreFoundation there
+  // is harmful: on Mac OS X 10.5 it loads Apple's /usr/lib/libstdc++, which
+  // clashes with a newer libstdc++ through weak-symbol coalescing.
+  if (Target.getTriple().isPPC())
+    return;
   // @available doesn't need Foundation on macOS 10.15+, iOS/tvOS 13+, or
   // watchOS 6+.
   if (!isFoundationNeededForDarwinAvailabilityCheck(
