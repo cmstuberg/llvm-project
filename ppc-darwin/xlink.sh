@@ -12,7 +12,9 @@ XCC_ROOT=$PWD; export XCC_ROOT
 EXTRA="$XCC_ROOT/os_version_check.o"
 # Drop -W warning flags but keep -Wl,... linker options (-all_load, -rpath),
 # except ones newer linkers accept and ld64-97 does not.
-sed -e "s/ '-W[^l'][^']*'//g" -e "s/ '-Wl[^,'][^']*'//g" -e "s/ '-f[^']*'//g" \
+sed -e "s/ '-framework'/ '-XFRAMEWORK'/g" \
+    -e "s/ '-W[^l'][^']*'//g" -e "s/ '-Wl[^,'][^']*'//g" -e "s/ '-f[^']*'//g" \
+    -e "s/ '-XFRAMEWORK'/ '-framework'/g" -e "s/ '-Xlinker' '--long-plt'//g" \
     -e "s/ '-Wl,--color-diagnostics'//g" -e "s/ '-Wl,-no_warn_duplicate_libraries'//g" \
     -e "s/ '-Wl,-Bsymbolic-functions'//g" -e "s/ '-Wl,-no_exported_symbols'//g" -e "s/ '-pedantic'//g" -e "s/ '-lrt'//g" \
     -e "s/ '-DNDEBUG'//g" -e "s|libatomic.a\$|libatomic.a $EXTRA|" \

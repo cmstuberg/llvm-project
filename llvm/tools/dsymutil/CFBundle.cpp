@@ -8,7 +8,7 @@
 
 #include "CFBundle.h"
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(__ppc__) // no CF on a 10.5 PowerPC host
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
@@ -21,7 +21,7 @@
 namespace llvm {
 namespace dsymutil {
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(__ppc__) // no CF on a 10.5 PowerPC host
 /// Deleter that calls CFRelease rather than deleting the pointer.
 template <typename T> struct CFDeleter {
   void operator()(T *P) {
@@ -147,7 +147,7 @@ void CFBundle::SetFromPath(StringRef Path) {
 CFBundleInfo getBundleInfo(StringRef ExePath) {
   CFBundleInfo BundleInfo;
 
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(__ppc__) // no CF on a 10.5 PowerPC host
   auto PrintError = [&](CFTypeID TypeID) {
     CFString TypeIDCFStr(::CFCopyTypeIDDescription(TypeID));
     std::string TypeIDStr;

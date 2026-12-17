@@ -44,8 +44,10 @@ add_llvm_tool(dsymutil
   GENERATE_DRIVER
   )
 
-if(APPLE AND NOT LLVM_TOOL_LLVM_DRIVER_BUILD)
+# Not on a PowerPC (Mac OS X 10.5) host: there CoreFoundation loads Apple's
+# libstdc++, which clashes with the GCC one LLVM is built against.
+if(APPLE AND NOT LLVM_TOOL_LLVM_DRIVER_BUILD AND NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(powerpc|ppc)")
   target_link_libraries(dsymutil PRIVATE "-framework CoreFoundation")
-endif(APPLE AND NOT LLVM_TOOL_LLVM_DRIVER_BUILD)
+endif()
 
 # target_link_libraries(dsymutil PRIVATE ${LLVM_ATOMIC_LIB})
