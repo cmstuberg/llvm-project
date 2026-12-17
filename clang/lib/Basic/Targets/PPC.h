@@ -510,6 +510,30 @@ public:
   }
 };
 
+/// 32-bit Darwin (Mac OS X 10.x on PowerPC), as Apple's GCC 4.0/4.2 lays it
+/// out: 4-byte bool, "power" alignment (long long and double members are
+/// word aligned; a leading double raises the record to 8), 128-bit IBM
+/// double-double long double, and a char* va_list.
+class LLVM_LIBRARY_VISIBILITY DarwinPPC32TargetInfo
+    : public DarwinTargetInfo<PPC32TargetInfo> {
+public:
+  DarwinPPC32TargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
+      : DarwinTargetInfo<PPC32TargetInfo>(Triple, Opts) {
+    HasAlignMac68kSupport = true;
+    BoolWidth = BoolAlign = 32; // XXX support -mone-byte-bool?
+    PtrDiffType = SignedInt;    // for http://llvm.org/bugs/show_bug.cgi?id=15726
+    LongLongAlign = 32;
+    DoubleAlign = 32;
+    resetDataLayout();
+  }
+
+  bool defaultsToAIXPowerAlignment() const override { return true; }
+
+  BuiltinVaListKind getBuiltinVaListKind() const override {
+    return TargetInfo::CharPtrBuiltinVaList;
+  }
+};
+
 class LLVM_LIBRARY_VISIBILITY AIXPPC32TargetInfo :
   public AIXTargetInfo<PPC32TargetInfo> {
 public:

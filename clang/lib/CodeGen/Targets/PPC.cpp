@@ -295,6 +295,26 @@ RValue AIXABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
                           SlotSize, /*AllowHigher*/ true, Slot);
 }
 
+namespace {
+/// 32-bit Darwin (Mac OS X on PowerPC).  Argument passing follows the same
+/// PowerOpen rules as 32-bit AIX: aggregates are returned through a hidden
+/// pointer and passed by value in 4-byte slots, and va_list is a char*.
+class DarwinPPC32TargetCodeGenInfo : public TargetCodeGenInfo {
+public:
+  DarwinPPC32TargetCodeGenInfo(CodeGen::CodeGenTypes &CGT)
+      : TargetCodeGenInfo(std::make_unique<AIXABIInfo>(CGT, /*Is64Bit=*/false)) {
+  }
+  int getDwarfEHStackPointer(CodeGen::CodeGenModule &M) const override {
+    return 1; // r1 is the dedicated stack pointer
+  }
+  bool initDwarfEHRegSizeTable(CodeGen::CodeGenFunction &CGF,
+                               llvm::Value *Address) const override {
+    return PPC_initDwarfEHRegSizeTable(CGF, Address, /*Is64Bit=*/false,
+                                       /*IsAIX=*/false);
+  }
+};
+} // namespace
+
 bool AIXTargetCodeGenInfo::initDwarfEHRegSizeTable(
     CodeGen::CodeGenFunction &CGF, llvm::Value *Address) const {
   return PPC_initDwarfEHRegSizeTable(CGF, Address, Is64Bit, /*IsAIX*/ true);
@@ -1068,6 +1088,11 @@ PPC64TargetCodeGenInfo::initDwarfEHRegSizeTable(CodeGen::CodeGenFunction &CGF,
 std::unique_ptr<TargetCodeGenInfo>
 CodeGen::createAIXTargetCodeGenInfo(CodeGenModule &CGM, bool Is64Bit) {
   return std::make_unique<AIXTargetCodeGenInfo>(CGM.getTypes(), Is64Bit);
+}
+
+std::unique_ptr<TargetCodeGenInfo>
+CodeGen::createDarwinPPC32TargetCodeGenInfo(CodeGenModule &CGM) {
+  return std::make_unique<DarwinPPC32TargetCodeGenInfo>(CGM.getTypes());
 }
 
 std::unique_ptr<TargetCodeGenInfo>

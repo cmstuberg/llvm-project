@@ -189,6 +189,8 @@ createTargetCodeGenInfo(CodeGenModule &CGM) {
   case llvm::Triple::ppc: {
     if (Triple.isOSAIX())
       return createAIXTargetCodeGenInfo(CGM, /*Is64Bit=*/false);
+    if (Triple.isOSDarwin())
+      return createDarwinPPC32TargetCodeGenInfo(CGM);
 
     bool IsSoftFloat =
         CodeGenOpts.FloatABI == "soft" || Target.hasFeature("spe");

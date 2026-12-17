@@ -59,6 +59,10 @@ llvm::Triple::ArchType darwin::getArchTypeForMachOArchName(StringRef Str) {
       .Cases({"pentium", "pentpro", "pentIIm3", "pentIIm5", "pentium4"},
              llvm::Triple::x86)
       .Cases({"x86_64", "x86_64h"}, llvm::Triple::x86_64)
+      // 32-bit PowerPC (Mac OS X 10.5 and earlier).
+      .Cases({"ppc", "ppc601", "ppc603", "ppc604", "ppc604e"},
+             llvm::Triple::ppc)
+      .Cases({"ppc750", "ppc7400", "ppc7450", "ppc970"}, llvm::Triple::ppc)
       // This is derived from the driver.
       .Cases({"arm", "armv4t", "armv5", "armv6", "armv6m"}, llvm::Triple::arm)
       .Cases({"armv7", "armv7em", "armv7k", "armv7m"}, llvm::Triple::arm)
@@ -80,7 +84,11 @@ void darwin::setTripleTypeForMachOArchName(llvm::Triple &T, StringRef Str,
   const llvm::Triple::ArchType Arch = getArchTypeForMachOArchName(Str);
   llvm::ARM::ArchKind ArchKind = llvm::ARM::parseArch(Str);
   T.setArch(Arch);
-  if (Arch != llvm::Triple::UnknownArch)
+  // The PowerPC Mach-O names (ppc7400, ppc970, ...) pick a CPU, not an
+  // architecture the triple parser knows: keep the triple at "powerpc".
+  if (Arch == llvm::Triple::ppc)
+    T.setArchName("powerpc");
+  else if (Arch != llvm::Triple::UnknownArch)
     T.setArchName(Str);
 
   // Standalone/bare metal compiles often unintentionally come out as
