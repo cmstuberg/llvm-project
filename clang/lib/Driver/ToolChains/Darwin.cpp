@@ -3050,15 +3050,24 @@ void AppleMachO::AddGnuCPlusPlusIncludePaths(
 // PowerPC Darwin (10.5): a clang running natively on the Mac uses the
 // libstdc++ of a modern GCC (MacPorts gcc15 by default) rather than Apple's
 // libstdc++ 4.0, so its C++ code mixes freely with what that GCC builds.
-// Returns "<prefix>/include/gcc<N>" if this applies, else "".
+// With -stdlib=macports-libstdc++ (MacPorts' name for its libgcc's libstdc++)
+// the headers are the version-neutral <prefix>/include/gcc/c++ instead.
+// Returns "<prefix>/include/gcc<N>" (or ".../gcc") if this applies, else "".
+static bool wantsMacPortsLibstdcxx(const llvm::opt::ArgList &Args) {
+  const llvm::opt::Arg *A = Args.getLastArg(options::OPT_stdlib_EQ);
+  return A && StringRef(A->getValue()) == "macports-libstdc++";
+}
+
 static std::string ppcDarwinGCCIncludeRoot(llvm::vfs::FileSystem &VFS,
-                                           const llvm::Triple &Target) {
+                                           const llvm::Triple &Target,
+                                           bool MacPortsName = false) {
   if (!Target.isPPC() || !Target.isOSDarwin())
     return "";
   if (!llvm::Triple(llvm::sys::getProcessTriple()).isPPC())
     return ""; // cross compiling: the caller supplies its own paths
-  std::string Root = std::string(CLANG_PPC_DARWIN_GCC_PREFIX) + "/include/gcc" +
-                     CLANG_PPC_DARWIN_GCC_VERSION;
+  std::string Root = std::string(CLANG_PPC_DARWIN_GCC_PREFIX) + "/include/gcc";
+  if (!MacPortsName || !VFS.exists(Root + "/c++"))
+    Root += CLANG_PPC_DARWIN_GCC_VERSION;
   return VFS.exists(Root + "/c++") ? Root : "";
 }
 
@@ -3109,7 +3118,8 @@ void DarwinClang::AddGnuCPlusPlusIncludePaths(
     break;
 
   case llvm::Triple::ppc: {
-    std::string Root = ppcDarwinGCCIncludeRoot(getVFS(), getTriple());
+    std::string Root = ppcDarwinGCCIncludeRoot(getVFS(), getTriple(),
+                                               wantsMacPortsLibstdcxx(DriverArgs));
     if (!Root.empty())
       IsBaseFound = AddGnuCPlusPlusIncludePaths(
           DriverArgs, CC1Args, llvm::SmallString<128>(Root), "c++",

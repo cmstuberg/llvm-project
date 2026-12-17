@@ -1613,6 +1613,11 @@ ToolChain::CXXStdlibType ToolChain::GetCXXStdlibType(const ArgList &Args) const{
     cxxStdlibType = ToolChain::CST_Libcxx;
   else if (LibName == "libstdc++")
     cxxStdlibType = ToolChain::CST_Libstdcxx;
+  // MacPorts' clang ports accept this name: libstdc++ from MacPorts' libgcc
+  // (headers in <prefix>/include/gcc/c++, library in <prefix>/lib/libgcc).
+  // MacPorts passes it whenever a MacPorts clang builds C++ on old macOS.
+  else if (LibName == "macports-libstdc++")
+    cxxStdlibType = ToolChain::CST_Libstdcxx;
   else if (LibName == "platform")
     cxxStdlibType = GetDefaultCXXStdlibType();
   else {
