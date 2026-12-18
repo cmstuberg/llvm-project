@@ -1129,6 +1129,20 @@ ToolChain::getTargetSubDirPath(StringRef BaseDir) const {
   if (auto Path = getPathForTriple(T))
     return *Path;
 
+  // Darwin: the triple carries the running OS version (darwin9.8.0), while
+  // runtimes and Fortran modules are installed for the configured target
+  // (darwin9). Try the major version, then no version.
+  if (T.isOSDarwin() && !T.getOSVersion().empty()) {
+    llvm::Triple Major(T);
+    Major.setOSName((llvm::Triple::getOSTypeName(T.getOS()) +
+                     llvm::Twine(T.getOSVersion().getMajor()))
+                        .str());
+    if (auto Path = getPathForTriple(Major))
+      return *Path;
+    if (auto Path = getPathForTriple(getTripleWithoutOSVersion()))
+      return *Path;
+  }
+
   if (T.isOSAIX()) {
     llvm::Triple AIXTriple;
     if (T.getEnvironment() == Triple::UnknownEnvironment) {
