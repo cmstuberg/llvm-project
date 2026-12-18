@@ -1297,8 +1297,7 @@ template <typename ModuleOp>
 static mlir::SymbolRefAttr
 getMallocInModule(ModuleOp mod, fir::AllocMemOp op,
                   mlir::ConversionPatternRewriter &rewriter,
-                  mlir::Type indexType) {
-  static constexpr char mallocName[] = "malloc";
+                  mlir::Type indexType, const char *mallocName = "malloc") {
   if (auto mallocFunc =
           mod.template lookupSymbol<mlir::LLVM::LLVMFuncOp>(mallocName))
     return mlir::SymbolRefAttr::get(mallocFunc);
@@ -1323,6 +1322,15 @@ static mlir::SymbolRefAttr getMalloc(fir::AllocMemOp op,
     return getMallocInModule(mod, op, rewriter, indexType);
   auto mod = op->getParentOfType<mlir::ModuleOp>();
   return getMallocInModule(mod, op, rewriter, indexType);
+}
+
+/// Return the LLVMFuncOp for valloc, which returns page-aligned memory that
+/// free() releases (Mac OS X before 10.6, which has no posix_memalign).
+static mlir::SymbolRefAttr getValloc(fir::AllocMemOp op,
+                                     mlir::ConversionPatternRewriter &rewriter,
+                                     mlir::Type indexType) {
+  auto mod = op->getParentOfType<mlir::ModuleOp>();
+  return getMallocInModule(mod, op, rewriter, indexType, "valloc");
 }
 
 template <typename ModuleOp>
@@ -1449,6 +1457,15 @@ struct AllocMemOpConversion : public fir::FIROpConversion<fir::AllocMemOp> {
         mlir::Value alignVal = fir::genConstantIndex(
             loc, mallocTy, rewriter, static_cast<std::int64_t>(*alignment));
 
+        if (triple.isMacOSX() && triple.isMacOSXVersionLT(10, 6) &&
+            *alignment <= 4096) {
+          // Mac OS X 10.5 has neither aligned_alloc nor posix_memalign.
+          heap->setAttr("callee", getValloc(heap, rewriter, mallocTy));
+          rewriter.replaceOpWithNewOp<mlir::LLVM::CallOp>(
+              heap, ::getLlvmPtrType(heap.getContext()), size,
+              addLLVMOpBundleAttrs(rewriter, heap->getAttrs(), 1));
+          return mlir::success();
+        }
         if (triple.isOSDarwin()) {
           // aligned_alloc requires macOS 10.15+, so use posix_memalign instead
           mlir::Type ptrTy = ::getLlvmPtrType(heap.getContext());
