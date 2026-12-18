@@ -859,7 +859,12 @@ private:
 } // namespace
 
 void DenseArrayElementParser::append(const APInt &data) {
-  if (data.getBitWidth()) {
+  if (type.isInteger(1)) {
+    // Stored as C++ bool, to match DenseBoolArrayAttr.
+    bool value = !data.isZero();
+    const char *bytes = reinterpret_cast<const char *>(&value);
+    rawData.insert(rawData.end(), bytes, bytes + sizeof(bool));
+  } else if (data.getBitWidth()) {
     assert(data.getBitWidth() % 8 == 0);
     unsigned byteSize = data.getBitWidth() / 8;
     size_t offset = rawData.size();
