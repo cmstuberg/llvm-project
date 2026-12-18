@@ -78,7 +78,7 @@ if (MSVC AND CMAKE_CXX_COMPILER_ID MATCHES Clang)
 endif()
 
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-  message(FATAL_ERROR "flang isn't supported on 32 bit CPUs")
+  message(WARNING "flang on a 32 bit host (Darwin PowerPC experiment)")
 endif()
 
 set(MLIR_MAIN_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../mlir" CACHE PATH "Path to MLIR source tree")
