@@ -207,7 +207,12 @@ function (add_flangrt_library name)
  set(TARGET_FLAGS)
   if(APPLE)
     set(DARWIN_EMBEDDED_PLATFORMS)
-    set(DARWIN_osx_BUILTIN_MIN_VER 10.7)
+    # Honour an explicit deployment target (e.g. 10.5 for PowerPC Macs).
+    if(CMAKE_OSX_DEPLOYMENT_TARGET)
+      set(DARWIN_osx_BUILTIN_MIN_VER ${CMAKE_OSX_DEPLOYMENT_TARGET})
+    else()
+      set(DARWIN_osx_BUILTIN_MIN_VER 10.7)
+    endif()
     set(DARWIN_osx_BUILTIN_MIN_VER_FLAG
         -mmacosx-version-min=${DARWIN_osx_BUILTIN_MIN_VER})
   endif()
