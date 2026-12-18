@@ -715,8 +715,13 @@ DenseArrayAttr::verify(function_ref<InFlightDiagnostic()> emitError,
   if (!elementType.isIntOrIndexOrFloat())
     return emitError() << "expected integer or floating point element type";
   int64_t dataSize = rawData.size();
+  // i1 arrays are stored as C++ bool (DenseBoolArrayAttr hands out an
+  // ArrayRef<bool> view), which is wider than a byte on some hosts, such as
+  // 32-bit PowerPC Darwin.
   int64_t elementSize =
-      llvm::divideCeil(elementType.getIntOrFloatBitWidth(), CHAR_BIT);
+      elementType.isInteger(1)
+          ? int64_t(sizeof(bool))
+          : llvm::divideCeil(elementType.getIntOrFloatBitWidth(), CHAR_BIT);
   if (size * elementSize != dataSize) {
     return emitError() << "expected data size (" << size << " elements, "
                        << elementSize
