@@ -4569,6 +4569,27 @@ static void emitGlobalConstantImpl(const DataLayout &DL, const Constant *CV,
   if (isa<ConstantVector>(CV))
     return emitGlobalConstantVector(DL, CV, AP, AliasList);
 
+  // A pointer converted to a wider integer (for example a 32-bit pointer in an
+  // i64 slot) cannot be expressed as one relocated value of the slot's size.
+  // ptrtoint zero-extends, so emit the pointer and zero padding, in the
+  // target's byte order.
+  if (const auto *CE = dyn_cast<ConstantExpr>(CV);
+      CE && CE->getOpcode() == Instruction::PtrToInt) {
+    const Constant *Ptr = CE->getOperand(0);
+    uint64_t PtrSize = DL.getTypeAllocSize(Ptr->getType());
+    if (PtrSize < Size) {
+      const MCExpr *PtrME = AP.lowerConstant(Ptr, BaseCV, Offset);
+      if (DL.isBigEndian()) {
+        AP.OutStreamer->emitZeros(Size - PtrSize);
+        AP.OutStreamer->emitValue(PtrME, PtrSize);
+      } else {
+        AP.OutStreamer->emitValue(PtrME, PtrSize);
+        AP.OutStreamer->emitZeros(Size - PtrSize);
+      }
+      return;
+    }
+  }
+
   // Otherwise, it must be a ConstantExpr.  Lower it to an MCExpr, then emit it
   // thread the streamer with EmitValue.
   const MCExpr *ME = AP.lowerConstant(CV, BaseCV, Offset);
