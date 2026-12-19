@@ -215,6 +215,12 @@ void MCMachOStreamer::emitLinkerOptions(ArrayRef<std::string> Options) {
 }
 
 void MCMachOStreamer::emitDataRegion(MCDataRegionType Kind) {
+  // Data-in-code regions become LC_DATA_IN_CODE (Mac OS X 10.7): the linker and
+  // cctools of older releases reject it as an unknown load command. The regions
+  // are only a hint for tools, so leave them out for older deployment targets.
+  const Triple &TT = getContext().getTargetTriple();
+  if (TT.isMacOSX() && TT.isMacOSXVersionLT(10, 7))
+    return;
   switch (Kind) {
   case MCDR_DataRegion:
     emitDataRegion(MachO::DataRegionType::DICE_KIND_DATA);
